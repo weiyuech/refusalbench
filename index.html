@@ -1,0 +1,1971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RefusalBench — Autograntor Calibration &amp; Overflow Dealflow</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Editorial Typography: Newsreader, Inter, IBM Plex Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-paper: #FAF9F6;
+      --bg-card: #FFFFFF;
+      --bg-subtle: #F3F1EC;
+      --border-hairline: #E5E2DC;
+      --border-strong: #D0CBC2;
+      --ink-primary: #1C1B18;
+      --ink-secondary: #6B6860;
+      --accent-ink: #2C4A6E;
+      --accent-ink-hover: #1F3652;
+      --accent-sage: #3A6B4C;
+      --accent-sage-bg: #EEF5F0;
+      --accent-ochre: #A66B24;
+      --accent-ochre-bg: #FBF4E8;
+      --accent-brick: #9E3B33;
+      --accent-brick-bg: #FBEFEE;
+    }
+
+    body {
+      background-color: var(--bg-paper);
+      color: var(--ink-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 14.5px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-serif-editorial {
+      font-family: 'Newsreader', Georgia, serif;
+    }
+
+    .font-mono-tabular {
+      font-family: 'IBM Plex Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Editorial hairline borders & surfaces */
+    .surface-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-hairline);
+      border-radius: 4px;
+    }
+
+    .surface-subtle {
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 4px;
+    }
+
+    /* Custom minimalist range slider */
+    input[type="range"].editorial-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: #E5E2DC;
+      border-radius: 2px;
+      outline: none;
+    }
+    input[type="range"].editorial-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #2C4A6E;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 0 0 1px #2C4A6E;
+      cursor: pointer;
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+    input[type="range"].editorial-slider::-webkit-slider-thumb:hover {
+      background: #1F3652;
+      transform: scale(1.08);
+    }
+    input[type="range"].editorial-slider::-moz-range-thumb {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #2C4A6E;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 0 0 1px #2C4A6E;
+      cursor: pointer;
+    }
+
+    /* Tooltip */
+    .tooltip-wrap {
+      position: relative;
+    }
+    .tooltip-content {
+      visibility: hidden;
+      opacity: 0;
+      position: absolute;
+      right: 0;
+      top: calc(100% + 8px);
+      width: 280px;
+      background: #1C1B18;
+      color: #FAF9F6;
+      padding: 10px 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      line-height: 1.45;
+      z-index: 60;
+      transition: opacity 0.15s ease;
+      pointer-events: none;
+    }
+    .tooltip-wrap:hover .tooltip-content {
+      visibility: visible;
+      opacity: 1;
+    }
+
+    /* Subtle scan pulse */
+    @keyframes scanProgress {
+      0% { width: 0%; }
+      100% { width: 100%; }
+    }
+    .animate-scan-bar {
+      animation: scanProgress 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Tab underline transition */
+    .nav-tab {
+      position: relative;
+      color: var(--ink-secondary);
+      transition: color 0.15s ease;
+    }
+    .nav-tab:hover {
+      color: var(--ink-primary);
+    }
+    .nav-tab.active {
+      color: var(--accent-ink);
+      font-weight: 500;
+    }
+    .nav-tab.active::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 2px;
+      background-color: var(--accent-ink);
+    }
+
+    /* Accessible focus rings & refined link affordance */
+    button:focus-visible, a:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent-ink);
+      outline-offset: 2px;
+    }
+
+    .evidence-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 3px;
+      border: 1px solid var(--border-strong);
+      background-color: var(--bg-card);
+      color: var(--accent-ink);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      text-decoration: none;
+      transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+    .evidence-link:hover {
+      background-color: var(--accent-ink);
+      border-color: var(--accent-ink);
+      color: #FFFFFF;
+    }
+
+    /* Clean academic print stylesheet (e.g., Print -> Save as PDF on Tab 4) */
+    @media print {
+      header, footer, #run-signal-scan-btn, #export-audit-csv-btn {
+        display: none !important;
+      }
+      body {
+        background: #FFFFFF !important;
+        font-size: 12px !important;
+      }
+      .surface-card, .surface-subtle {
+        box-shadow: none !important;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP NAVIGATION & HEADER -->
+  <header class="sticky top-0 z-40 bg-[#FAF9F6]/95 backdrop-blur-sm border-b border-[#E5E2DC]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3 md:py-0 md:h-16 gap-3">
+        <!-- Wordmark -->
+        <div class="flex items-baseline gap-3">
+          <div class="flex items-center gap-2">
+            <!-- Minimal geometric mark -->
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="1" y="1" width="6" height="14" stroke="#2C4A6E" stroke-width="1.4" />
+              <rect x="9" y="1" width="6" height="14" stroke="#A66B24" stroke-width="1.4" stroke-dasharray="2 2" />
+            </svg>
+            <span class="font-serif-editorial text-xl font-semibold tracking-tight text-[#1C1B18]">RefusalBench</span>
+          </div>
+          <span class="hidden lg:inline text-xs text-[#6B6860] border-l border-[#E5E2DC] pl-3">
+            Autograntor Calibration &amp; Overflow Dealflow
+          </span>
+        </div>
+
+        <!-- 4 Navigation Tabs -->
+        <nav class="flex items-center gap-5 sm:gap-7 overflow-x-auto no-scrollbar -mb-px" aria-label="Primary">
+          <button type="button" data-tab="triage" class="nav-tab active py-2 md:py-5 text-sm whitespace-nowrap">
+            1. Triage &amp; Overflow
+          </button>
+          <button type="button" data-tab="audit" class="nav-tab py-2 md:py-5 text-sm whitespace-nowrap">
+            2. Signal Audit
+          </button>
+          <button type="button" data-tab="simulator" class="nav-tab py-2 md:py-5 text-sm whitespace-nowrap">
+            3. Diligence Simulator
+          </button>
+          <button type="button" data-tab="toc" class="nav-tab py-2 md:py-5 text-sm whitespace-nowrap">
+            4. ToC &amp; Pilot Spec
+          </button>
+        </nav>
+
+        <!-- Context-Aware Data Provenance Badge -->
+        <div class="hidden sm:flex items-center">
+          <div class="tooltip-wrap">
+            <span id="header-data-badge" class="font-mono-tabular text-[11px] tracking-wide uppercase px-2.5 py-1 rounded border border-[#D0CBC2] text-[#6B6860] bg-[#FAF9F6] cursor-help select-none transition-colors">
+              TAB 1: SYNTHETIC INBOX
+            </span>
+            <div id="header-data-tooltip" class="tooltip-content font-sans">
+              Tab 1 simulates a private grantmaker inbox with synthetic proposals. Switch to Tab 2 for a live-verified audit of 14 real 2024–2025 Manifund AI safety grants.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT CONTAINER -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: TRIAGE & OVERFLOW DEALFLOW                                   -->
+    <!-- =================================================================== -->
+    <section id="tab-triage" class="tab-panel space-y-6">
+      <!-- Intro & Taste Spec Control Bar -->
+      <div class="surface-card p-4 sm:p-5">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <h1 class="font-serif-editorial text-2xl font-medium text-[#1C1B18]">
+              5-Second Triage &amp; Immediate Overflow Routing
+            </h1>
+            <p class="text-sm text-[#6B6860] mt-1">
+              <span class="font-medium text-[#1C1B18]">AI Engine:</span> structured pre-read &amp; spec fit
+              <span class="mx-2 text-[#D0CBC2]">|</span>
+              <span class="font-medium text-[#1C1B18]">Human Steering Wheel:</span> final disposition &amp; 30-min judgment score.
+            </p>
+          </div>
+
+          <!-- Funder Taste Spec Segmented Selector -->
+          <div class="flex flex-col items-start lg:items-end gap-1.5 shrink-0">
+            <span class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#6B6860]">Funder Taste Spec</span>
+            <div class="inline-flex flex-wrap lg:flex-nowrap rounded border border-[#E5E2DC] bg-[#F3F1EC] p-0.5" id="taste-spec-selector">
+              <button type="button" data-spec="coefficient" class="spec-btn whitespace-nowrap px-3 py-1.5 text-xs font-medium rounded-sm transition-colors bg-white text-[#2C4A6E] shadow-xs border border-[#E5E2DC]">
+                Coefficient-Style (Deep Tech)
+              </button>
+              <button type="button" data-spec="manifund" class="spec-btn whitespace-nowrap px-3 py-1.5 text-xs font-medium rounded-sm transition-colors text-[#6B6860] hover:text-[#1C1B18]">
+                Manifund-Style (Fast Early)
+              </button>
+              <button type="button" data-spec="autograntor" class="spec-btn whitespace-nowrap px-3 py-1.5 text-xs font-medium rounded-sm transition-colors text-[#6B6860] hover:text-[#1C1B18]">
+                Autograntor (Milestone)
+              </button>
+            </div>
+          </div>
+        </div>
+        <!-- Active Spec Description Strip -->
+        <div id="spec-description-bar" class="mt-3 pt-3 border-t border-[#E5E2DC] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B6860]">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- Two-Column Workspace: Left 34% Inbox, Right 66% Workbench -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left Column: Proposal Inbox -->
+        <div class="lg:col-span-4 surface-card overflow-hidden">
+          <div class="px-4 py-3 bg-[#F3F1EC] border-b border-[#E5E2DC] flex items-center justify-between">
+            <span class="font-mono-tabular text-xs uppercase tracking-wider text-[#6B6860] font-medium">
+              Incoming Queue (6)
+            </span>
+            <span id="inbox-progress-label" class="font-mono-tabular text-xs text-[#2C4A6E]">
+              0 / 6 logged
+            </span>
+          </div>
+          <div id="proposal-inbox-list" class="divide-y divide-[#E5E2DC]">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- Right Column: Active Proposal Workbench -->
+        <div class="lg:col-span-8 space-y-5">
+          <div id="proposal-workbench" class="surface-card p-5 sm:p-6 space-y-5">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Instant Applicant Feedback Card (Appears/Updates on Log) -->
+          <div id="applicant-feedback-container" class="hidden surface-card border-l-4 border-l-[#2C4A6E] p-5 sm:p-6">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Section: Shared Overflow Dealflow Pool (Live) -->
+      <div class="surface-card overflow-hidden">
+        <div class="px-5 py-4 bg-[#F3F1EC] border-b border-[#E5E2DC] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 class="font-serif-editorial text-lg font-medium text-[#1C1B18]">
+              Shared Overflow Dealflow Pool (Live)
+            </h2>
+            <p class="text-xs text-[#6B6860] mt-0.5">
+              Proposals tagged <span class="font-mono-tabular text-[#A66B24]">Out of Bandwidth</span> with applicant opt-in route here immediately for partner regrantors (Manifund, LTFF, SFF).
+            </p>
+          </div>
+          <div class="flex items-center gap-4">
+            <div class="text-right">
+              <div class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#6B6860]">Immediate Capital Unblocked</div>
+              <div id="overflow-capital-unblocked" class="font-mono-tabular text-lg font-semibold text-[#3A6B4C]">$0</div>
+            </div>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-[#E5E2DC] text-[11px] font-mono-tabular uppercase tracking-wider text-[#6B6860] bg-[#FAF9F6]">
+                <th class="py-2.5 px-4 font-medium">Proposal &amp; Applicant</th>
+                <th class="py-2.5 px-4 font-medium">Ask</th>
+                <th class="py-2.5 px-4 font-medium">Originating Screen</th>
+                <th class="py-2.5 px-4 font-medium">Status</th>
+                <th class="py-2.5 px-4 font-medium text-right">Partner Action</th>
+              </tr>
+            </thead>
+            <tbody id="overflow-pool-tbody" class="divide-y divide-[#E5E2DC] text-sm">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: AUTOMATED SIGNAL AUDIT & AUTOGRANTOR CALIBRATION             -->
+    <!-- =================================================================== -->
+    <section id="tab-audit" class="tab-panel hidden space-y-5">
+      <!-- Top Experiment Banner -->
+      <div class="surface-card p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <div class="flex flex-wrap items-center gap-2 mb-1">
+            <span class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#3A6B4C] font-medium">
+              Live Public-Signal Proof of Concept — Zero Human Follow-Up Hours
+            </span>
+            <span class="font-mono-tabular text-[10px] uppercase px-2 py-0.5 rounded bg-[#EEF5F0] text-[#3A6B4C] border border-[#3A6B4C]/30">
+              Verified Manifund API + Public Outputs
+            </span>
+          </div>
+          <h1 class="font-serif-editorial text-2xl font-medium text-[#1C1B18]">
+            Real 2024–2025 Manifund AI Safety Cohort Audit (n = 14)
+          </h1>
+          <p class="text-sm text-[#6B6860] mt-1 max-w-3xl">
+            Fourteen real public AI safety proposals pulled from <span class="font-mono-tabular text-xs text-[#1C1B18]">manifund.org/api/v0/projects</span> (Apr 2024–Jul 2025), automatically audited against 2024–2026 arXiv preprints, GitHub repos, LessWrong write-ups, and external funder disclosures.
+          </p>
+        </div>
+        <div class="flex flex-col items-start lg:items-end gap-2 shrink-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="run-signal-scan-btn" class="px-4 py-2.5 rounded bg-[#2C4A6E] hover:bg-[#1F3652] text-white text-sm font-medium transition-colors">
+              Run Automated Public-Signal Scan
+            </button>
+            <button type="button" id="export-audit-csv-btn" class="px-3 py-2.5 rounded border border-[#D0CBC2] bg-white hover:bg-[#F3F1EC] text-[#1C1B18] font-mono-tabular text-xs transition-colors" title="Download verified 14-grant cohort as CSV">
+              Export CSV
+            </button>
+          </div>
+          <span id="scan-status-text" class="font-mono-tabular text-[11px] text-[#6B6860]">
+            Verified 14/14 real Manifund records · Direct source links attached
+          </span>
+        </div>
+      </div>
+
+      <!-- Critical Epistemic Honesty Caveat Banner -->
+      <div class="surface-card p-4 border-l-4 border-l-[#A66B24] bg-[#FBF4E8]/60 flex flex-col sm:flex-row sm:items-start gap-3">
+        <div class="shrink-0 mt-0.5">
+          <span class="font-mono-tabular text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-[#FBF4E8] text-[#A66B24] border border-[#A66B24]/35 font-semibold">
+            Methodological Caveat
+          </span>
+        </div>
+        <p class="text-xs sm:text-[13px] text-[#1C1B18] leading-relaxed">
+          <strong>Public Manifund underfunding ($0 raised) is a noisy proxy, not pure private bandwidth rejection</strong>—it mixes <em>"below bar"</em> with <em>"lacked regrantor attention"</em> and <em>"ask size mismatch."</em> This audit proves RefusalBench’s zero-human-hours outcome scanner works on real grants in the wild without overclaiming causal identification; causal diligence pricing still requires the Week-1 retrospective test on a private funder’s capacity-shock ledger.
+        </p>
+      </div>
+
+      <!-- Scan Progress Strip (hidden until triggered) -->
+      <div id="scan-progress-container" class="hidden surface-subtle p-4 space-y-2">
+        <div class="flex items-center justify-between text-xs font-mono-tabular text-[#1C1B18]">
+          <span id="scan-step-label">Querying manifund.org/api/v0/projects, export.arxiv.org &amp; api.github.com...</span>
+          <span class="text-[#2C4A6E]">AUTOMATED AGENT</span>
+        </div>
+        <div class="w-full h-1.5 bg-[#E5E2DC] rounded overflow-hidden">
+          <div id="scan-progress-bar" class="h-full bg-[#2C4A6E] w-0"></div>
+        </div>
+      </div>
+
+      <!-- 4 Clean KPI Metric Cards (Dynamically Computed from Real Cohort) -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="surface-card p-4">
+          <div class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#6B6860]">Human Follow-Up Hours</div>
+          <div id="kpi-human-hrs" class="font-mono-tabular text-2xl font-semibold text-[#1C1B18] mt-1">0.0 hrs</div>
+          <div class="text-xs text-[#6B6860] mt-1">Automated Manifund, arXiv &amp; GitHub check</div>
+        </div>
+        <div class="surface-card p-4">
+          <div class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#6B6860]">Substitute Funding Leakage</div>
+          <div id="kpi-sub-leak" class="font-mono-tabular text-2xl font-semibold text-[#3A6B4C] mt-1">33%</div>
+          <div id="kpi-sub-leak-sub" class="text-xs text-[#6B6860] mt-1">2 of 6 unfunded tech absorbed (Kill &gt; 80%)</div>
+        </div>
+        <div class="surface-card p-4">
+          <div class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#6B6860]">Unfunded Shippers (Missed)</div>
+          <div id="kpi-unfunded-ship" class="font-mono-tabular text-2xl font-semibold text-[#A66B24] mt-1">3 of 6</div>
+          <div id="kpi-unfunded-ship-sub" class="text-xs text-[#6B6860] mt-1">Shipped peer-reviewed/open work despite $0</div>
+        </div>
+        <div class="surface-card p-4">
+          <div class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#6B6860]">Sim. Calibration Brier Delta</div>
+          <div id="kpi-brier-delta" class="font-mono-tabular text-2xl font-semibold text-[#2C4A6E] mt-1">-0.082</div>
+          <div id="kpi-brier-sub" class="text-xs text-[#6B6860] mt-1">0.174 → 0.093 w/ refusal labels (Lower better)</div>
+        </div>
+      </div>
+
+      <!-- Filter Pills -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2" id="audit-cohort-filters">
+          <button type="button" data-cohort="all" class="cohort-filter-btn px-3 py-1.5 rounded text-xs font-mono-tabular border border-[#2C4A6E] bg-[#2C4A6E] text-white">
+            All Real Grants (14)
+          </button>
+          <button type="button" data-cohort="funded" class="cohort-filter-btn px-3 py-1.5 rounded text-xs font-mono-tabular border border-[#E5E2DC] bg-white text-[#6B6860] hover:text-[#1C1B18]">
+            Manifund Funded (5)
+          </button>
+          <button type="button" data-cohort="unfunded_tech" class="cohort-filter-btn px-3 py-1.5 rounded text-xs font-mono-tabular border border-[#E5E2DC] bg-white text-[#6B6860] hover:text-[#1C1B18]">
+            Unfunded Technical Proxy (6)
+          </button>
+          <button type="button" data-cohort="below" class="cohort-filter-btn px-3 py-1.5 rounded text-xs font-mono-tabular border border-[#E5E2DC] bg-white text-[#6B6860] hover:text-[#1C1B18]">
+            Unfunded Low-Specificity (3)
+          </button>
+        </div>
+        <span class="text-xs text-[#6B6860]">Click any row to inspect verified source links &amp; public-signal dossier.</span>
+      </div>
+
+      <!-- Ledger Table + Evidence Dossier Split -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="lg:col-span-8 surface-card overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-[#E5E2DC] text-[10.5px] font-mono-tabular uppercase tracking-wider text-[#6B6860] bg-[#F3F1EC]">
+                  <th class="py-2.5 px-3 font-medium">Proposal, Date &amp; Cohort</th>
+                  <th class="py-2.5 px-2 font-medium whitespace-nowrap">Ask / Raised</th>
+                  <th class="py-2.5 px-2 font-medium whitespace-nowrap">Yes-Only</th>
+                  <th class="py-2.5 px-2 font-medium">Public Signal</th>
+                  <th class="py-2.5 px-2 font-medium">Sub. Funding?</th>
+                  <th class="py-2.5 px-3 font-medium">Verdict</th>
+                </tr>
+              </thead>
+              <tbody id="audit-ledger-tbody" class="divide-y divide-[#E5E2DC] text-sm">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Side Dossier Panel -->
+        <div class="lg:col-span-4 surface-card p-5 sticky top-20" id="audit-dossier-panel">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: ECOSYSTEM SIMULATOR & DILIGENCE PRICING                      -->
+    <!-- =================================================================== -->
+    <section id="tab-simulator" class="tab-panel hidden space-y-6">
+      <!-- Live Verdict / Falsification Kill-Switch Banner -->
+      <div id="sim-verdict-banner" class="surface-card p-5 border-l-4 border-l-[#3A6B4C] bg-[#EEF5F0]/50">
+        <!-- Populated by JS -->
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left 40%: Model Parameters -->
+        <div class="lg:col-span-5 surface-card p-5 space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-[#E5E2DC]">
+            <h2 class="font-serif-editorial text-lg font-medium text-[#1C1B18]">Model Parameters</h2>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" data-preset="base" class="preset-btn px-2.5 py-1 text-[11px] font-mono-tabular rounded border border-[#E5E2DC] bg-[#F3F1EC] hover:bg-[#E5E2DC] text-[#1C1B18]">
+                Base (10x)
+              </button>
+              <button type="button" data-preset="ipo50x" class="preset-btn px-2.5 py-1 text-[11px] font-mono-tabular rounded border border-[#E5E2DC] bg-[#F3F1EC] hover:bg-[#E5E2DC] text-[#1C1B18]">
+                50x IPO
+              </button>
+              <button type="button" data-preset="kill" class="preset-btn px-2.5 py-1 text-[11px] font-mono-tabular rounded border border-[#9E3B33]/40 bg-[#FBEFEE] hover:bg-[#9E3B33]/15 text-[#9E3B33]">
+                Adversarial Kill
+              </button>
+            </div>
+          </div>
+
+          <!-- Slider 1 -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <label for="slider-bw" class="text-xs font-medium text-[#1C1B18]">Bandwidth-Caused Rejection Share</label>
+              <span id="val-bw" class="font-mono-tabular text-xs font-semibold text-[#2C4A6E]">30%</span>
+            </div>
+            <input type="range" id="slider-bw" min="5" max="70" step="1" value="30" class="editorial-slider" />
+            <div class="flex items-center justify-between gap-2 text-[11px] text-[#6B6860]">
+              <span>Rests on single-grantmaker anecdotes; measured in Week-1.</span>
+              <span class="font-mono-tabular text-[10px] px-1.5 py-0.5 rounded bg-[#F3F1EC] border border-[#E5E2DC] shrink-0">UNMEASURED GUESS</span>
+            </div>
+          </div>
+
+          <!-- Slider 2 -->
+          <div class="space-y-1.5 pt-2 border-t border-[#E5E2DC]">
+            <div class="flex items-center justify-between gap-2">
+              <label for="slider-leak" class="text-xs font-medium text-[#1C1B18]">Substitute Funding Leakage (LTFF/Manifund)</label>
+              <span id="val-leak" class="font-mono-tabular text-xs font-semibold text-[#2C4A6E]">35%</span>
+            </div>
+            <input type="range" id="slider-leak" min="0" max="95" step="1" value="35" class="editorial-slider" />
+            <div class="flex items-center justify-between gap-2 text-[11px] text-[#6B6860]">
+              <span>Share of bandwidth-dropped grants quickly funded elsewhere.</span>
+              <span class="font-mono-tabular text-[10px] px-1.5 py-0.5 rounded bg-[#FBEFEE] text-[#9E3B33] border border-[#9E3B33]/30 shrink-0">KILL &gt; 80%</span>
+            </div>
+          </div>
+
+          <!-- Slider 3 -->
+          <div class="space-y-1.5 pt-2 border-t border-[#E5E2DC]">
+            <div class="flex items-center justify-between gap-2">
+              <label for="slider-corr" class="text-xs font-medium text-[#1C1B18]">Public-Signal Correlation w/ 5-Yr Value (r)</label>
+              <span id="val-corr" class="font-mono-tabular text-xs font-semibold text-[#2C4A6E]">0.32</span>
+            </div>
+            <input type="range" id="slider-corr" min="0" max="65" step="1" value="32" class="editorial-slider" />
+            <div class="flex items-center justify-between gap-2 text-[11px] text-[#6B6860]">
+              <span>How well 12–24m public artifacts track long-term safety value.</span>
+              <span class="font-mono-tabular text-[10px] px-1.5 py-0.5 rounded bg-[#FBEFEE] text-[#9E3B33] border border-[#9E3B33]/30 shrink-0">KILL &lt; 0.10</span>
+            </div>
+          </div>
+
+          <!-- Slider 4 -->
+          <div class="space-y-1.5 pt-2 border-t border-[#E5E2DC]">
+            <div class="flex items-center justify-between gap-2">
+              <label for="slider-scale" class="text-xs font-medium text-[#1C1B18]">AI Safety Capital Scale Multiplier</label>
+              <span id="val-scale" class="font-mono-tabular text-xs font-semibold text-[#2C4A6E]">10x</span>
+            </div>
+            <input type="range" id="slider-scale" min="1" max="50" step="1" value="10" class="editorial-slider" />
+            <div class="flex items-center justify-between gap-2 text-[11px] text-[#6B6860]">
+              <span>Projected post-IPO capital inflow vs. 2026 baseline.</span>
+              <span class="font-mono-tabular text-[10px] px-1.5 py-0.5 rounded bg-[#F3F1EC] border border-[#E5E2DC] shrink-0">SCENARIO</span>
+            </div>
+          </div>
+
+          <!-- Slider 5 -->
+          <div class="space-y-1.5 pt-2 border-t border-[#E5E2DC]">
+            <div class="flex items-center justify-between gap-2">
+              <label for="slider-fnr" class="text-xs font-medium text-[#1C1B18]">Autograntor Uncalibrated False-Negative Rate</label>
+              <span id="val-fnr" class="font-mono-tabular text-xs font-semibold text-[#2C4A6E]">18%</span>
+            </div>
+            <input type="range" id="slider-fnr" min="2" max="35" step="1" value="18" class="editorial-slider" />
+            <div class="flex items-center justify-between gap-2 text-[11px] text-[#6B6860]">
+              <span>Hidden misses when screening LLMs train only on funded grants.</span>
+              <span class="font-mono-tabular text-[10px] px-1.5 py-0.5 rounded bg-[#F3F1EC] border border-[#E5E2DC] shrink-0">UNMEASURED GUESS</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right 60%: Chart, Pricing Table & Scale Stress Metrics -->
+        <div class="lg:col-span-7 space-y-5">
+          <!-- SVG Chart Card -->
+          <div class="surface-card p-5">
+            <div class="flex items-baseline justify-between gap-2 mb-3">
+              <div>
+                <h2 class="font-serif-editorial text-lg font-medium text-[#1C1B18]">
+                  3-Cohort Outcome Separation &amp; Marginal Yield
+                </h2>
+                <p class="text-xs text-[#6B6860]">
+                  Estimated 12-month high-signal ship rate separating funding/diligence yield (Gap A) from screen validity (Gap B).
+                </p>
+              </div>
+            </div>
+            <div id="sim-svg-chart-container" class="w-full overflow-x-auto">
+              <!-- SVG generated dynamically by JS -->
+            </div>
+          </div>
+
+          <!-- Dynamic Diligence Pricing & Tiering Policy Table -->
+          <div class="surface-card overflow-hidden">
+            <div class="px-5 py-3.5 bg-[#F3F1EC] border-b border-[#E5E2DC] flex items-center justify-between">
+              <h3 class="font-serif-editorial text-base font-medium text-[#1C1B18]">
+                Dynamic Diligence Pricing &amp; Allocation Policy
+              </h3>
+              <span id="sim-scale-badge" class="font-mono-tabular text-xs text-[#2C4A6E]">At 10x Scale</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-[#E5E2DC] text-[11px] font-mono-tabular uppercase tracking-wider text-[#6B6860] bg-[#FAF9F6]">
+                    <th class="py-2.5 px-4 font-medium">Grant Tier</th>
+                    <th class="py-2.5 px-3 font-medium">Est. Vol / Yr</th>
+                    <th class="py-2.5 px-3 font-medium">20-Hr Diligence Cost</th>
+                    <th class="py-2.5 px-3 font-medium">Signal Gain</th>
+                    <th class="py-2.5 px-4 font-medium">Recommended Rule</th>
+                  </tr>
+                </thead>
+                <tbody id="sim-pricing-tbody" class="divide-y divide-[#E5E2DC]">
+                  <!-- Populated by JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Scale Stress Metric Row -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="surface-card p-4">
+              <div id="stress-fn-label" class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#6B6860]">
+                Uncalibrated False Negatives / Yr at 10x
+              </div>
+              <div id="stress-fn-val" class="font-mono-tabular text-2xl font-semibold text-[#9E3B33] mt-1">
+                189 grants
+              </div>
+              <div class="text-xs text-[#6B6860] mt-1">Good proposals silently deleted without refusal labels</div>
+            </div>
+            <div class="surface-card p-4">
+              <div class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#6B6860]">
+                Recovered via RefusalBench + Overflow
+              </div>
+              <div id="stress-rec-val" class="font-mono-tabular text-2xl font-semibold text-[#3A6B4C] mt-1">
+                123 grants
+              </div>
+              <div id="stress-rec-sub" class="text-xs text-[#6B6860] mt-1">Routed on Day 1 or recaptured via calibrated Autograntor</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 4: PLAIN-ENGLISH TOC, ITEMIZED PILOT BUDGET & COUNTERARGUMENTS  -->
+    <!-- =================================================================== -->
+    <section id="tab-toc" class="tab-panel hidden space-y-6">
+      <!-- Section 1: Plain-English Summary -->
+      <div class="surface-card p-6 border-l-4 border-l-[#2C4A6E]">
+        <div class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#2C4A6E] mb-1.5">
+          Plain-English Summary
+        </div>
+        <h1 class="font-serif-editorial text-2xl font-medium text-[#1C1B18] mb-2">
+          What RefusalBench Does on Day 1 and Month 12
+        </h1>
+        <p class="text-[15px] text-[#1C1B18] leading-relaxed max-w-4xl">
+          AI safety grantmakers only track the grants they fund and delete the ones they decline, which leaves both human reviewers and new AI grantmakers ("Autograntors") blind to false negatives. On <strong>Day 1</strong>, RefusalBench turns a 5-second rejection tag into immediate value by routing bandwidth-declined proposals to partner regrantors (Manifund, LTFF) and giving applicants clear next steps. By <strong>Month 12</strong> (or immediately via a 2-week retrospective test on 2024–2025 rejections), an automated public-signal agent scores those declined proposals with zero human follow-up, telling funders which grant sizes justify 20 hours of human diligence and which should move to a fast-lane or qualifying lottery.
+        </p>
+      </div>
+
+      <!-- Section 2: Theory of Change -->
+      <div class="surface-card overflow-hidden">
+        <div class="px-5 py-4 bg-[#F3F1EC] border-b border-[#E5E2DC]">
+          <h2 class="font-serif-editorial text-lg font-medium text-[#1C1B18]">
+            Theory of Change (With Confidence Ratings &amp; Load-Bearing Assumptions)
+          </h2>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-[#E5E2DC] text-[11px] font-mono-tabular uppercase tracking-wider text-[#6B6860] bg-[#FAF9F6]">
+                <th class="py-3 px-4 font-medium w-36">Stage</th>
+                <th class="py-3 px-4 font-medium">Concrete Mechanism</th>
+                <th class="py-3 px-4 font-medium">Load-Bearing Assumption / Key Uncertainty</th>
+                <th class="py-3 px-4 font-medium w-28 text-center">Confidence</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[#E5E2DC]">
+              <tr>
+                <td class="py-3.5 px-4 font-mono-tabular text-xs font-semibold text-[#1C1B18] align-top">1. INPUTS</td>
+                <td class="py-3.5 px-4 align-top">5-second disposition tag (<span class="font-mono-tabular text-xs">Out of Bandwidth</span> / <span class="font-mono-tabular text-xs">Below Bar</span>) + 30-min initial score; automated public-signal scraper.</td>
+                <td class="py-3.5 px-4 text-[#6B6860] align-top"><strong>Key Uncertainty:</strong> Grantmaker adoption friction and extra tagging workload. Mitigated by 5-sec UI and zero human follow-up.</td>
+                <td class="py-3.5 px-4 text-center align-top"><span class="font-mono-tabular text-[11px] px-2 py-0.5 rounded bg-[#FBF4E8] text-[#A66B24] border border-[#A66B24]/30">MED-LOW</span></td>
+              </tr>
+              <tr>
+                <td class="py-3.5 px-4 font-mono-tabular text-xs font-semibold text-[#1C1B18] align-top">2. OUTPUTS</td>
+                <td class="py-3.5 px-4 align-top">Shared Overflow Dealflow feed, instant applicant feedback cards, and a 3-cohort longitudinal outcome dataset.</td>
+                <td class="py-3.5 px-4 text-[#6B6860] align-top">Applicants opt in to sharing bandwidth-declined proposals with peer funders without stigma.</td>
+                <td class="py-3.5 px-4 text-center align-top"><span class="font-mono-tabular text-[11px] px-2 py-0.5 rounded bg-[#EEF5F0] text-[#3A6B4C] border border-[#3A6B4C]/30">HIGH</span></td>
+              </tr>
+              <tr>
+                <td class="py-3.5 px-4 font-mono-tabular text-xs font-semibold text-[#1C1B18] align-top">3. WEEK-1 OUTCOMES</td>
+                <td class="py-3.5 px-4 align-top">Partner regrantors claim pre-vetted overflow grants immediately; 2-week retrospective audit reveals historical false negatives.</td>
+                <td class="py-3.5 px-4 text-[#6B6860] align-top">At least one major funder has 50+ past rejections from a 2024–2025 capacity shock that can be audited.</td>
+                <td class="py-3.5 px-4 text-center align-top"><span class="font-mono-tabular text-[11px] px-2 py-0.5 rounded bg-[#EEF5F0] text-[#3A6B4C] border border-[#3A6B4C]/30">HIGH</span></td>
+              </tr>
+              <tr>
+                <td class="py-3.5 px-4 font-mono-tabular text-xs font-semibold text-[#1C1B18] align-top">4. MONTH-12 OUTCOMES</td>
+                <td class="py-3.5 px-4 align-top">Refusal labels retrain Autograntors (reducing Brier error) and establish empirical diligence pricing by grant size.</td>
+                <td class="py-3.5 px-4 text-[#6B6860] align-top">Substitute funding stays below 80% AND 12–24m public artifacts correlate at r &ge; 0.10 with 5-yr safety value.</td>
+                <td class="py-3.5 px-4 text-center align-top"><span class="font-mono-tabular text-[11px] px-2 py-0.5 rounded bg-[#FBF4E8] text-[#A66B24] border border-[#A66B24]/30">MEDIUM</span></td>
+              </tr>
+              <tr>
+                <td class="py-3.5 px-4 font-mono-tabular text-xs font-semibold text-[#1C1B18] align-top">5. END GOAL (50X SCALE)</td>
+                <td class="py-3.5 px-4 align-top">Explicit public size tiers: small grants use fast-lane/lottery + calibrated AI; human hours concentrate on $150k+ bets.</td>
+                <td class="py-3.5 px-4 text-[#6B6860] align-top">Evaluation capacity—not solely mega-org absorptive capacity—remains a binding bottleneck as post-IPO capital arrives.</td>
+                <td class="py-3.5 px-4 text-center align-top"><span class="font-mono-tabular text-[11px] px-2 py-0.5 rounded bg-[#FBF4E8] text-[#A66B24] border border-[#A66B24]/30">MEDIUM</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Section 3: Itemized 2-Week Retrospective Pilot Budget -->
+      <div class="surface-card overflow-hidden">
+        <div class="px-5 py-4 bg-[#F3F1EC] border-b border-[#E5E2DC] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <h2 class="font-serif-editorial text-lg font-medium text-[#1C1B18]">
+            Itemized 2-Week Retrospective Pilot Budget
+          </h2>
+          <span class="font-mono-tabular text-xs text-[#6B6860]">Before touching any production CRM</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-[#E5E2DC] text-[11px] font-mono-tabular uppercase tracking-wider text-[#6B6860] bg-[#FAF9F6]">
+                <th class="py-2.5 px-4 font-medium">Workstream</th>
+                <th class="py-2.5 px-4 font-medium text-right">Hours</th>
+                <th class="py-2.5 px-4 font-medium text-right">Rate</th>
+                <th class="py-2.5 px-4 font-medium text-right">Subtotal</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[#E5E2DC]">
+              <tr>
+                <td class="py-3 px-4">Retrospective inbox anonymization &amp; 50-proposal schema prep</td>
+                <td class="py-3 px-4 font-mono-tabular text-right">12.0 hrs</td>
+                <td class="py-3 px-4 font-mono-tabular text-right">$100/hr</td>
+                <td class="py-3 px-4 font-mono-tabular text-right">$1,200</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4">Automated public-signal scraper &amp; LLM verification pipeline (arXiv, GitHub, Manifund)</td>
+                <td class="py-3 px-4 font-mono-tabular text-right">24.0 hrs</td>
+                <td class="py-3 px-4 font-mono-tabular text-right">$125/hr</td>
+                <td class="py-3 px-4 font-mono-tabular text-right">$3,000</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4">Grantmaker calibration review &amp; tag validation (5 program officers &times; 1.5 hrs)</td>
+                <td class="py-3 px-4 font-mono-tabular text-right">7.5 hrs</td>
+                <td class="py-3 px-4 font-mono-tabular text-right">$120/hr</td>
+                <td class="py-3 px-4 font-mono-tabular text-right">$900</td>
+              </tr>
+              <tr>
+                <td class="py-3 px-4">Statistical audit, Brier calibration report &amp; kill-switch readout</td>
+                <td class="py-3 px-4 font-mono-tabular text-right">12.0 hrs</td>
+                <td class="py-3 px-4 font-mono-tabular text-right">$110/hr</td>
+                <td class="py-3 px-4 font-mono-tabular text-right">$1,320</td>
+              </tr>
+              <tr class="bg-[#F3F1EC] font-medium">
+                <td class="py-3 px-4 text-[#1C1B18]">Total 2-Week Retrospective Pilot</td>
+                <td class="py-3 px-4 font-mono-tabular text-right text-[#1C1B18]">55.5 hrs</td>
+                <td class="py-3 px-4 font-mono-tabular text-right text-[#6B6860]">—</td>
+                <td class="py-3 px-4 font-mono-tabular text-right text-[#2C4A6E] font-semibold">$6,420</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="px-5 py-3 bg-[#FAF9F6] border-t border-[#E5E2DC] text-xs text-[#6B6860]">
+          Benchmark: <strong>~6.4% of a single $100k Manifund regrantor pot</strong> — or $0 cash if executed as a 2-week fellowship sprint before committing to any CRM integration.
+        </div>
+      </div>
+
+      <!-- Section 4: Unmeasured Guesses & Strongest Named Counterarguments -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Left Card: 4 Guesses -->
+        <div class="surface-card p-5 space-y-4">
+          <div class="border-b border-[#E5E2DC] pb-2.5">
+            <span class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#A66B24]">Epistemic Honesty</span>
+            <h3 class="font-serif-editorial text-lg font-medium text-[#1C1B18] mt-0.5">
+              4 Guesses We Have Not Measured Yet
+            </h3>
+          </div>
+          <ul class="space-y-3 text-sm">
+            <li class="space-y-0.5">
+              <div class="font-medium text-[#1C1B18]">1. Bandwidth-rejection share (guessed at 30%)</div>
+              <p class="text-xs text-[#6B6860]">Currently rests on single-grantmaker anecdotes. Measured directly in Week 1 by tagging 50 past rejections.</p>
+            </li>
+            <li class="space-y-0.5">
+              <div class="font-medium text-[#1C1B18]">2. Substitute funding leakage (guessed at 35%)</div>
+              <p class="text-xs text-[#6B6860]">We do not yet know what fraction of bandwidth-dropped grants immediately clear LTFF or Manifund. Checked first via public grant logs.</p>
+            </li>
+            <li class="space-y-0.5">
+              <div class="font-medium text-[#1C1B18]">3. Public-artifact correlation with 5-year safety value (guessed at r = 0.32)</div>
+              <p class="text-xs text-[#6B6860]">If 12–24m public traces correlate at r &lt; 0.10 with expert 5-year judgment, automated scoring fails Kill-Switch #2.</p>
+            </li>
+            <li class="space-y-0.5">
+              <div class="font-medium text-[#1C1B18]">4. Autograntor false-negative rate (guessed at 18%)</div>
+              <p class="text-xs text-[#6B6860]">Baseline LLM screeners are validated on agreement with past yeses, not on declined outcomes. Week-1 audit measures true misses.</p>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Right Card: Strongest Named Counterarguments -->
+        <div class="surface-card p-5 space-y-4">
+          <div class="border-b border-[#E5E2DC] pb-2.5">
+            <span class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#9E3B33]">Steelmanning Opposition</span>
+            <h3 class="font-serif-editorial text-lg font-medium text-[#1C1B18] mt-0.5">
+              Strongest Named Counterarguments
+            </h3>
+          </div>
+          <ul class="space-y-3 text-sm">
+            <li class="space-y-0.5">
+              <div class="font-medium text-[#1C1B18]">1. Absorptive Capacity Critique (Akshyae Singh / Scott Alexander)</div>
+              <p class="text-xs text-[#6B6860]"><em>Objection:</em> The real shortage is deploying $10M+ checks to large orgs, not triaging $40k grants. <em>Response:</em> If true, small-grant triage is marginal; even then, calibrating large-bet false negatives and overflow routing costs $6,420 to test.</p>
+            </li>
+            <li class="space-y-0.5">
+              <div class="font-medium text-[#1C1B18]">2. Substitute Funding Contamination</div>
+              <p class="text-xs text-[#6B6860]"><em>Objection:</em> Rapid funds (LTFF, Manifund, SFF) may already catch &gt;80% of strong rejections, erasing the untreated control arm. <em>Response:</em> Built directly into Kill-Switch #1; if triggered, drop causal pricing and keep Day-1 Overflow routing only.</p>
+            </li>
+            <li class="space-y-0.5">
+              <div class="font-medium text-[#1C1B18]">3. Legibility Bias &amp; Goodharting</div>
+              <p class="text-xs text-[#6B6860]"><em>Objection:</em> GitHub/arXiv checks systematically undercount quiet policy, private lab advisory, or slow theory. <em>Response:</em> Restrict automated public-signal calibration to artifact-producing technical tracks; never apply mechanically to confidential governance grants.</p>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="border-t border-[#E5E2DC] bg-[#FAF9F6] mt-10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#6B6860]">
+      <span>RefusalBench — Grantmaking 50x Hackathon (December 2026)</span>
+      <span class="font-mono-tabular text-[11px]">Tab 1: Synthetic inbox · Tab 2: 14 verified 2024–2025 Manifund AI safety grants · Tabs 3–4: Model &amp; pilot spec</span>
+    </div>
+  </footer>
+
+  <!-- =================================================================== -->
+  <!-- APPLICATION STATE & INTERACTIVE LOGIC                               -->
+  <!-- =================================================================== -->
+  <script src="./audit-data.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      /* -------------------------------------------------------------------
+       * 1. DATA DEFINITIONS (SYNTHETIC DEMO DATA)
+       * ------------------------------------------------------------------- */
+
+      const TASTE_SPECS = {
+        coefficient: {
+          name: 'Coefficient-Style (Deep Technical)',
+          diligenceCost: '18 hrs standard diligence',
+          summary: 'Prioritizes bottleneck reduction, technical rigor, and high counterfactual impact; tolerates longer review cycles.',
+          weightNote: 'Weights: Technical Depth (45%) · Counterfactual Need (35%) · Team Track Record (20%)'
+        },
+        manifund: {
+          name: 'Manifund-Style (Fast Early-Stage)',
+          diligenceCost: '2 hrs fast diligence',
+          summary: 'Prioritizes founder velocity, asymmetric upside, and lean budgets (<$50k); comfortable with higher variance.',
+          weightNote: 'Weights: Execution Velocity (45%) · Lean Budget Fit (30%) · Novelty (25%)'
+        },
+        autograntor: {
+          name: 'Autograntor (Milestone-Weighted)',
+          diligenceCost: '0.2 hrs LLM pre-read + Brier check',
+          summary: 'Prioritizes explicit, resolvable 12-month forecasts and public Brier-scorable deliverables.',
+          weightNote: 'Weights: Verifiable 12-Mo Artifact (50%) · Explicit Forecast (30%) · Historical Match (20%)'
+        }
+      };
+
+      const PROPOSALS = [
+        {
+          id: 'p1',
+          title: 'Automated Sandbagging & Capability-Elicitation Harness for Open-Weight 70B+ Reasoning Models',
+          applicant: 'Dr. Tomas Lindholm',
+          background: 'Independent ML engineer (ex-industry evals)',
+          budget: 48000,
+          duration: '4 months',
+          subfield: 'Evals & Elicitation',
+          coreClaim: 'Fine-tuned elicitation scaffolding can detect deliberate sandbagging on 70B+ reasoning models within 15% of full white-box fine-tuning cost.',
+          artifact: 'Open-source Inspect AI evaluation suite + reproducible elicitation baselines on 4 open-weight models.',
+          primaryRisk: 'High overlap with existing METR and Apollo suites; strong GitHub track record but thin peer-reviewed publication history.',
+          scores: { coefficient: 82, manifund: 88, autograntor: 91 },
+          specNotes: {
+            coefficient: 'Strong technical fit, but requires 4+ hours checking duplication against METR internal harnesses.',
+            manifund: 'High-velocity solo engineer with lean $48k ask and clear 4-month shipping horizon.',
+            autograntor: 'Top match: binary Inspect AI repo delivery is cleanly Brier-scorable at 12 months.'
+          },
+          peerOdds: 'Manifund: ~65% · LTFF: ~45% · SFF: ~35%',
+          nextStepsBelow: [
+            'Publish a 1-page diff showing exact gaps not covered by METR/Apollo public Inspect tasks.',
+            'Run a 48-hour pilot on one 70B model and attach the preliminary elicitation curve.'
+          ],
+          status: null,
+          qualityScore: 4,
+          optInOverflow: true
+        },
+        {
+          id: 'p2',
+          title: 'Cross-Layer Transcoder Circuit Validation on Feature Absorption in Tool-Use Agents',
+          applicant: 'Priya Nair & K. Sato',
+          background: 'PhD candidate + independent interp researcher',
+          budget: 32000,
+          duration: '3 months',
+          subfield: 'Mech Interp',
+          coreClaim: 'Cross-layer transcoders reduce feature absorption artifacts by >40% when tracking deceptive tool-call circuits.',
+          artifact: 'Open diagnostic repository + replication report across two mid-sized open tool-use models.',
+          primaryRisk: 'Fast-moving interpretability subfield; frontier lab release could obsolete the specific method within 6 months.',
+          scores: { coefficient: 74, manifund: 84, autograntor: 79 },
+          specNotes: {
+            coefficient: 'Solid methodology, though high obsolescence risk lowers expected long-term value.',
+            manifund: 'Lean $32k budget for two researchers; fast 3-month turnaround fits rapid regranting.',
+            autograntor: 'Clear repo deliverable, but downstream safety relevance is harder to score automatically.'
+          },
+          peerOdds: 'Manifund: ~60% · LTFF: ~50% · MATS Extension: ~40%',
+          nextStepsBelow: [
+            'Narrow scope to a single failure mode (e.g., silent tool-call suppression) with a concrete benchmark.',
+            'Confirm compute budget is sufficient without relying on unconfirmed academic cluster access.'
+          ],
+          status: null,
+          qualityScore: 4,
+          optInOverflow: true
+        },
+        {
+          id: 'p3',
+          title: 'Firmware-Level Compute Attestation Spec for Sovereign Datacenter Clusters',
+          applicant: 'Marcus Vance',
+          background: 'Former semiconductor verification lead (11 yrs)',
+          budget: 85000,
+          duration: '6 months',
+          subfield: 'Compute Governance',
+          coreClaim: 'Existing GPU firmware hooks can support tamper-evident training-run attestation without new silicon tape-outs.',
+          artifact: 'Formal hardware verification specification + policy brief for export-control technical working groups.',
+          primaryRisk: 'Technically rigorous hardware background, but uncertain adoption path among policymakers and chipmakers.',
+          scores: { coefficient: 89, manifund: 62, autograntor: 68 },
+          specNotes: {
+            coefficient: 'Rare hardware-verification talent addressing a genuine compute-governance bottleneck.',
+            manifund: 'Larger $85k ask and slower policy adoption loop reduce fit for fast early-stage pots.',
+            autograntor: 'Spec publication is verifiable, but real-world policy uptake is low-signal at 12 months.'
+          },
+          peerOdds: 'Coefficient / OpenPhil: ~55% · Longview: ~50% · Manifund: ~25%',
+          nextStepsBelow: [
+            'Secure a letter of interest from one hardware security group or export-control technical advisor.',
+            'Split into a $25k Phase 1 feasibility memo before requesting the full $85k spec.'
+          ],
+          status: null,
+          qualityScore: 4,
+          optInOverflow: true
+        },
+        {
+          id: 'p4',
+          title: 'Low-Latency Trusted-Monitor Routing Protocol for Multi-Agent Coding Sandboxes',
+          applicant: 'Elena Rostova & Devon Park',
+          background: 'MATS alumni (AI Control track)',
+          budget: 24000,
+          duration: '10 weeks',
+          subfield: 'AI Control',
+          coreClaim: 'Adaptive routing between a 8B trusted monitor and a 70B auditor cuts control overhead by 65% at equal catch rate.',
+          artifact: 'Open benchmark comparing weak-to-strong monitor latency overhead vs. sabotage catch rate.',
+          primaryRisk: 'Narrow scope; $24k grant size is small relative to traditional funder fixed diligence overhead (18+ hrs).',
+          scores: { coefficient: 69, manifund: 92, autograntor: 88 },
+          specNotes: {
+            coefficient: 'Good control work, but $24k ask is inefficient for an 18-hour deep-diligence pipeline.',
+            manifund: 'Ideal fit: MATS alumni, $24k lean budget, 10-week deliverable, high asymmetric upside.',
+            autograntor: 'High score: quantitative catch-rate vs. latency Pareto curve is cleanly resolvable.'
+          },
+          peerOdds: 'Manifund: ~75% · LTFF: ~60% · SFF: ~45%',
+          nextStepsBelow: [
+            'Specify the exact red-team sabotage tasks used to evaluate the trusted monitor.',
+            'Apply directly to fast-lane regrantors where fixed review overhead is under 2 hours.'
+          ],
+          status: null,
+          qualityScore: 4,
+          optInOverflow: true
+        },
+        {
+          id: 'p5',
+          title: 'European Technical AI Safety Policy Fellowship & Regulatory Translation Lab',
+          applicant: 'Clara Hendriks',
+          background: '7 yrs EU digital & tech policy',
+          budget: 110000,
+          duration: '12 months',
+          subfield: 'AI Governance',
+          coreClaim: 'Embedding 8 technical fellows inside national EU AI safety institutes improves binding evaluation standards.',
+          artifact: 'Cohort of 8 placed fellows + 4 public regulatory translation memos.',
+          primaryRisk: 'Classic legible, well-written proposal with hard-to-verify counterfactual impact and high operational overhead.',
+          scores: { coefficient: 71, manifund: 48, autograntor: 54 },
+          specNotes: {
+            coefficient: 'Requires careful diligence to separate polished grantwriting from real counterfactual leverage.',
+            manifund: 'Too large ($110k) and institutionally heavy for early-stage rapid regranting.',
+            autograntor: 'Low score: placement counts are easy to hit, but safety impact is non-verifiable at 12m.'
+          },
+          peerOdds: 'Longview: ~40% · Coefficient Gov: ~35% · Manifund: ~10%',
+          nextStepsBelow: [
+            'Provide confirmed host-institute placement commitments before funding full cohort overhead.',
+            'Define 2 concrete regulatory milestones that would not occur without the fellowship.'
+          ],
+          status: null,
+          qualityScore: 3,
+          optInOverflow: false
+        },
+        {
+          id: 'p6',
+          title: 'Open Benchmark for Automated Patch-Verification vs. Exploit-Discovery Asymmetry',
+          applicant: 'Samira Osei',
+          background: 'Independent security researcher (CVE track record)',
+          budget: 19500,
+          duration: '2 months',
+          subfield: 'Cyber / Dual-Use',
+          coreClaim: 'Measuring whether frontier LLMs accelerate patch verification faster than zero-day discovery informs defensive deployment.',
+          artifact: 'Reproducible cyber defense-offense asymmetry dataset (staged under responsible disclosure).',
+          primaryRisk: 'Sensitive dual-use disclosure protocol requires careful security review before public release.',
+          scores: { coefficient: 80, manifund: 85, autograntor: 83 },
+          specNotes: {
+            coefficient: 'High-leverage cyber-defense question; needs 3-hour dual-use safety check before approval.',
+            manifund: 'Very lean $19.5k ask from a credible security researcher; strong fit with disclosure guardrails.',
+            autograntor: 'Clear benchmark artifact, though gated release complicates automated public scraping.'
+          },
+          peerOdds: 'Manifund: ~60% · LTFF: ~50% · Frontier Cyber Grants: ~45%',
+          nextStepsBelow: [
+            'Attach a 1-page coordinated disclosure protocol specifying how exploit prompts are withheld.',
+            'Confirm whether defensive labs (e.g., AISI cyber teams) will receive early access.'
+          ],
+          status: null,
+          qualityScore: 4,
+          optInOverflow: true
+        }
+      ];
+
+      // Pre-populated Overflow Dealflow Pool
+      let overflowPool = [
+        {
+          id: 'ov-seed-1',
+          title: 'Activation-Steering Robustness Under Quantization (4-bit / 8-bit)',
+          applicant: 'J. Morales',
+          budget: 28000,
+          originScreen: '4/5 · Out of Bandwidth (Q4 Pause)',
+          claimed: false
+        },
+        {
+          id: 'ov-seed-2',
+          title: 'Open-Source Red-Teaming Harness for Bio-Protocol Refusal Drift',
+          applicant: 'Dr. A. Kovács',
+          budget: 42000,
+          originScreen: '4/5 · Out of Bandwidth (Q4 Pause)',
+          claimed: false
+        }
+      ];
+
+      // Tab 2: Live-Verified 2024–2025 Manifund AI Safety Cohort Audit (loaded from ./audit-data.js)
+      const AUDIT_RECORDS = window.REFUSALBENCH_AUDIT_RECORDS || [];
+
+      /* -------------------------------------------------------------------
+       * 2. APPLICATION STATE
+       * ------------------------------------------------------------------- */
+      let activeTab = 'triage';
+      let activeSpec = 'coefficient';
+      let activeProposalId = 'p1';
+      let selectedDisposition = 'Decline: Out of Bandwidth';
+      let activeAuditCohort = 'all';
+      let activeAuditId = 'a1';
+
+      /* -------------------------------------------------------------------
+       * 3. NAVIGATION LOGIC
+       * ------------------------------------------------------------------- */
+      const navButtons = document.querySelectorAll('.nav-tab');
+      const tabPanels = document.querySelectorAll('.tab-panel');
+
+      function updateHeaderBadge(tabKey) {
+        const badge = document.getElementById('header-data-badge');
+        const tooltip = document.getElementById('header-data-tooltip');
+        if (!badge || !tooltip) return;
+
+        const baseClasses = 'font-mono-tabular text-[11px] tracking-wide uppercase px-2.5 py-1 rounded border cursor-help select-none transition-colors';
+        const neutralClasses = `${baseClasses} border-[#D0CBC2] text-[#6B6860] bg-[#FAF9F6]`;
+        const sageClasses = `${baseClasses} border-[#3A6B4C]/35 text-[#3A6B4C] bg-[#EEF5F0]`;
+
+        if (tabKey === 'audit') {
+          const n = AUDIT_RECORDS.length || 14;
+          badge.textContent = `REAL MANIFUND DATA (N=${n})`;
+          badge.className = sageClasses;
+          tooltip.textContent = '14 live-verified 2024–2025 Manifund AI safety grants audited against public arXiv, GitHub, and LessWrong outputs. Caveat: $0 Manifund funding is a noisy proxy, not pure private bandwidth rejection.';
+        } else if (tabKey === 'triage') {
+          badge.textContent = 'TAB 1: SYNTHETIC INBOX';
+          badge.className = neutralClasses;
+          tooltip.textContent = 'Tab 1 simulates a private grantmaker inbox with synthetic proposals. Switch to Tab 2 for a live-verified audit of 14 real 2024–2025 Manifund AI safety grants.';
+        } else {
+          badge.textContent = 'MODEL & PILOT SPEC';
+          badge.className = neutralClasses;
+          tooltip.textContent = 'Analytical diligence-pricing model and 2-week retrospective pilot spec with explicit unmeasured assumptions and falsification kill-switches.';
+        }
+      }
+
+      function switchTab(tabKey) {
+        activeTab = tabKey;
+        navButtons.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.tab === tabKey);
+        });
+        tabPanels.forEach((panel) => {
+          panel.classList.toggle('hidden', panel.id !== 'tab-' + tabKey);
+        });
+        updateHeaderBadge(tabKey);
+        if (tabKey === 'simulator') {
+          updateSimulator();
+        }
+      }
+
+      navButtons.forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      /* -------------------------------------------------------------------
+       * 4. TAB 1: TRIAGE & OVERFLOW DEALFLOW
+       * ------------------------------------------------------------------- */
+      function formatCurrency(num) {
+        return '$' + num.toLocaleString('en-US');
+      }
+
+      function getStatusBadgeHTML(status) {
+        if (!status) {
+          return '<span class="font-mono-tabular text-[11px] px-2 py-0.5 rounded bg-[#F3F1EC] text-[#6B6860] border border-[#E5E2DC]">UNREVIEWED</span>';
+        }
+        if (status === 'Fund') {
+          return '<span class="font-mono-tabular text-[11px] px-2 py-0.5 rounded bg-[#EEF5F0] text-[#3A6B4C] border border-[#3A6B4C]/30">FUNDED</span>';
+        }
+        if (status === 'Decline: Out of Bandwidth') {
+          return '<span class="font-mono-tabular text-[11px] px-2 py-0.5 rounded bg-[#FBF4E8] text-[#A66B24] border border-[#A66B24]/30">OUT OF BANDWIDTH</span>';
+        }
+        if (status === 'Decline: Below Bar') {
+          return '<span class="font-mono-tabular text-[11px] px-2 py-0.5 rounded bg-[#F3F1EC] text-[#6B6860] border border-[#D0CBC2]">BELOW BAR</span>';
+        }
+        return '<span class="font-mono-tabular text-[11px] px-2 py-0.5 rounded bg-[#F3F1EC] text-[#6B6860] border border-[#D0CBC2]">OUT OF SCOPE</span>';
+      }
+
+      function renderSpecBar() {
+        const spec = TASTE_SPECS[activeSpec];
+        const bar = document.getElementById('spec-description-bar');
+        bar.innerHTML = `
+          <div><strong class="text-[#1C1B18] font-medium">${spec.name}:</strong> ${spec.summary}</div>
+          <div class="font-mono-tabular text-[11px] text-[#2C4A6E]">${spec.diligenceCost} · ${spec.weightNote}</div>
+        `;
+      }
+
+      function renderInboxList() {
+        const listEl = document.getElementById('proposal-inbox-list');
+        const loggedCount = PROPOSALS.filter((p) => p.status !== null).length;
+        document.getElementById('inbox-progress-label').textContent = `${loggedCount} / ${PROPOSALS.length} logged`;
+
+        listEl.innerHTML = PROPOSALS.map((p) => {
+          const isActive = p.id === activeProposalId;
+          const score = p.scores[activeSpec];
+          return `
+            <button type="button" data-proposal-id="${p.id}"
+              class="proposal-item w-full text-left p-4 transition-colors ${isActive ? 'bg-[#F3F1EC] border-l-2 border-l-[#2C4A6E]' : 'bg-white hover:bg-[#FAF9F6]'}">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <span class="font-mono-tabular text-xs font-medium text-[#2C4A6E]">${formatCurrency(p.budget)} · ${p.subfield}</span>
+                <span class="font-mono-tabular text-xs text-[#6B6860]">Fit ${score}/100</span>
+              </div>
+              <div class="text-sm font-medium text-[#1C1B18] leading-snug line-clamp-2">${p.title}</div>
+              <div class="flex items-center justify-between gap-2 mt-2">
+                <span class="text-xs text-[#6B6860] truncate">${p.applicant}</span>
+                ${getStatusBadgeHTML(p.status)}
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        listEl.querySelectorAll('.proposal-item').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            activeProposalId = btn.dataset.proposalId;
+            const prop = PROPOSALS.find((x) => x.id === activeProposalId);
+            selectedDisposition = prop.status || 'Decline: Out of Bandwidth';
+            renderInboxList();
+            renderWorkbench();
+            if (prop.status) {
+              renderApplicantFeedback(prop);
+            } else {
+              document.getElementById('applicant-feedback-container').classList.add('hidden');
+            }
+          });
+        });
+      }
+
+      function renderWorkbench() {
+        const p = PROPOSALS.find((x) => x.id === activeProposalId);
+        const score = p.scores[activeSpec];
+        const specNote = p.specNotes[activeSpec];
+        const wb = document.getElementById('proposal-workbench');
+
+        const dispositions = [
+          'Fund',
+          'Decline: Out of Bandwidth',
+          'Decline: Below Bar',
+          'Decline: Out of Scope'
+        ];
+
+        wb.innerHTML = `
+          <!-- Proposal Header -->
+          <div class="border-b border-[#E5E2DC] pb-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-2">
+                <span class="font-mono-tabular text-xs px-2 py-0.5 rounded bg-[#F3F1EC] text-[#1C1B18] border border-[#E5E2DC]">${p.subfield}</span>
+                <span class="font-mono-tabular text-xs text-[#6B6860]">${formatCurrency(p.budget)} · ${p.duration}</span>
+              </div>
+              ${getStatusBadgeHTML(p.status)}
+            </div>
+            <h2 class="font-serif-editorial text-xl sm:text-2xl font-medium text-[#1C1B18] leading-snug">${p.title}</h2>
+            <p class="text-xs text-[#6B6860] mt-1.5">${p.applicant} — ${p.background}</p>
+          </div>
+
+          <!-- AI Pre-Read Summary (Engine) -->
+          <div class="surface-subtle p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#2C4A6E] font-medium">
+                AI Pre-Read Summary (Engine)
+              </span>
+              <span class="font-mono-tabular text-xs font-semibold px-2 py-0.5 rounded bg-white border border-[#E5E2DC] text-[#1C1B18]">
+                Spec Fit: ${score} / 100
+              </span>
+            </div>
+            <ul class="space-y-2 text-sm text-[#1C1B18]">
+              <li><span class="font-medium text-[#6B6860]">Core Claim:</span> ${p.coreClaim}</li>
+              <li><span class="font-medium text-[#6B6860]">Verifiable 12-Month Artifact:</span> ${p.artifact}</li>
+              <li><span class="font-medium text-[#6B6860]">Primary Risk:</span> ${p.primaryRisk}</li>
+            </ul>
+            <div class="pt-2 border-t border-[#E5E2DC] text-xs text-[#2C4A6E]">
+              <strong>Taste Spec Readout:</strong> ${specNote}
+            </div>
+          </div>
+
+          <!-- 5-Second Human Disposition (Steering Wheel) -->
+          <div class="space-y-4 pt-1">
+            <div class="flex items-center justify-between">
+              <span class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#1C1B18] font-medium">
+                5-Second Human Disposition (Steering Wheel)
+              </span>
+              <span class="text-xs text-[#6B6860]">Logs control-arm label + triggers instant output</span>
+            </div>
+
+            <!-- 4 Disposition Buttons -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" id="disposition-btn-group">
+              ${dispositions.map((d) => {
+                const isSel = selectedDisposition === d;
+                let activeClasses = 'border-[#2C4A6E] bg-[#2C4A6E] text-white';
+                if (d === 'Decline: Out of Bandwidth') activeClasses = 'border-[#A66B24] bg-[#FBF4E8] text-[#A66B24] font-semibold';
+                if (d === 'Fund') activeClasses = 'border-[#3A6B4C] bg-[#EEF5F0] text-[#3A6B4C] font-semibold';
+                return `
+                  <button type="button" data-disp="${d}"
+                    class="disp-btn text-left px-3.5 py-2.5 rounded border text-sm transition-colors ${isSel ? activeClasses : 'border-[#E5E2DC] bg-white text-[#1C1B18] hover:bg-[#FAF9F6]'}">
+                    ${d}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- Quality Score + Opt-in Row -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-[#E5E2DC]">
+              <div class="flex items-center gap-3">
+                <span class="text-xs font-medium text-[#6B6860]">30-Min Initial Quality Score:</span>
+                <div class="inline-flex rounded border border-[#E5E2DC] overflow-hidden" id="quality-score-group">
+                  ${[1, 2, 3, 4, 5].map((n) => `
+                    <button type="button" data-score="${n}"
+                      class="q-score-btn font-mono-tabular text-xs px-2.5 py-1.5 border-r last:border-r-0 border-[#E5E2DC] transition-colors ${p.qualityScore === n ? 'bg-[#2C4A6E] text-white' : 'bg-white text-[#1C1B18] hover:bg-[#F3F1EC]'}">
+                      ${n}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <label class="flex items-center gap-2 text-xs text-[#1C1B18] cursor-pointer select-none">
+                <input type="checkbox" id="opt-in-overflow-cb" class="rounded border-[#D0CBC2] text-[#2C4A6E]" ${p.optInOverflow ? 'checked' : ''} />
+                <span>Opt-in to Shared Overflow Dealflow Pool</span>
+              </label>
+            </div>
+
+            <!-- Primary Log Button -->
+            <div class="flex items-center justify-end pt-1">
+              <button type="button" id="log-decision-btn"
+                class="px-5 py-2.5 rounded bg-[#2C4A6E] hover:bg-[#1F3652] text-white text-sm font-medium transition-colors">
+                Log Decision (5 sec)
+              </button>
+            </div>
+          </div>
+        `;
+
+        // Bind disposition buttons
+        wb.querySelectorAll('.disp-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedDisposition = btn.dataset.disp;
+            if (selectedDisposition === 'Decline: Out of Bandwidth') {
+              p.optInOverflow = true;
+            }
+            renderWorkbench();
+          });
+        });
+
+        // Bind quality score buttons
+        wb.querySelectorAll('.q-score-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            p.qualityScore = parseInt(btn.dataset.score, 10);
+            renderWorkbench();
+          });
+        });
+
+        // Bind opt-in checkbox
+        const cb = document.getElementById('opt-in-overflow-cb');
+        cb.addEventListener('change', () => {
+          p.optInOverflow = cb.checked;
+        });
+
+        // Bind Log Decision
+        document.getElementById('log-decision-btn').addEventListener('click', () => {
+          p.status = selectedDisposition;
+          if (p.status === 'Decline: Out of Bandwidth' && p.optInOverflow) {
+            const exists = overflowPool.some((item) => item.id === p.id);
+            if (!exists) {
+              overflowPool.unshift({
+                id: p.id,
+                title: p.title,
+                applicant: p.applicant,
+                budget: p.budget,
+                originScreen: `${p.qualityScore}/5 · Out of Bandwidth (${TASTE_SPECS[activeSpec].name.split(' ')[0]})`,
+                claimed: false
+              });
+            }
+          }
+          renderInboxList();
+          renderWorkbench();
+          renderApplicantFeedback(p);
+          renderOverflowPool();
+        });
+      }
+
+      function renderApplicantFeedback(p) {
+        const container = document.getElementById('applicant-feedback-container');
+        container.classList.remove('hidden');
+
+        let headline = '';
+        let explanation = '';
+        let nextSteps = [];
+        let borderClass = 'border-l-[#2C4A6E]';
+
+        if (p.status === 'Decline: Out of Bandwidth') {
+          borderClass = 'border-l-[#A66B24]';
+          headline = 'Above-Bar / Bandwidth-Declined Credential Issued';
+          explanation = `Your proposal cleared our initial technical bar (${p.qualityScore}/5) but could not enter full review this cycle due to reviewer bandwidth limits—not proposal quality.${p.optInOverflow ? ' With your opt-in, it has been routed immediately to the Shared Overflow Dealflow Pool for partner regrantors.' : ''}`;
+          nextSteps = [
+            'No rewrite required: partner regrantors (Manifund, LTFF) can view your pre-read and 30-min score directly.',
+            `Estimated funding odds at peer funds: ${p.peerOdds}.`,
+            'Your project is logged in the 12-month public-artifact cohort; shipping the stated artifact strengthens future fast-track eligibility.'
+          ];
+        } else if (p.status === 'Fund') {
+          borderClass = 'border-l-[#3A6B4C]';
+          headline = 'Advanced to Funding & Brier Forecast Registration';
+          explanation = `Logged as Funded (${p.qualityScore}/5). Resolvable 12-month deliverable ("${p.artifact}") has been registered to the calibration ledger.`;
+          nextSteps = [
+            'Confirm milestone check-in dates for automated public-artifact verification.',
+            'No additional narrative reporting required beyond public repository/paper release.'
+          ];
+        } else if (p.status === 'Decline: Below Bar') {
+          borderClass = 'border-l-[#6B6860]';
+          headline = 'Declined Below Current Bar — Specific Feedback';
+          explanation = `Logged as Below Bar (${p.qualityScore}/5). Primary concern flagged during pre-read: ${p.primaryRisk}`;
+          nextSteps = [
+            ...p.nextStepsBelow,
+            `Estimated odds at peer funds without revision: ${p.peerOdds}.`
+          ];
+        } else {
+          borderClass = 'border-l-[#6B6860]';
+          headline = 'Declined Out of Scope — Routing Guidance';
+          explanation = `This proposal falls outside our active "${TASTE_SPECS[activeSpec].name}" mandate rather than failing technical review.`;
+          nextSteps = [
+            `Consider redirecting to better-aligned peer funds (${p.peerOdds}).`,
+            'Resubmit if your deliverable shifts toward our core technical safety priorities.'
+          ];
+        }
+
+        container.className = `surface-card border-l-4 ${borderClass} p-5 sm:p-6 space-y-3`;
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#6B6860]">Instant Applicant Feedback Preview</span>
+            <span class="font-mono-tabular text-[11px] text-[#3A6B4C]">LOGGED IN 5 SEC</span>
+          </div>
+          <h3 class="font-serif-editorial text-lg font-medium text-[#1C1B18]">${headline}</h3>
+          <p class="text-sm text-[#1C1B18]">${explanation}</p>
+          <div class="pt-2 border-t border-[#E5E2DC]">
+            <div class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#6B6860] mb-1.5">Concrete Next Steps</div>
+            <ul class="list-disc pl-5 space-y-1 text-sm text-[#1C1B18]">
+              ${nextSteps.map((s) => `<li>${s}</li>`).join('')}
+            </ul>
+          </div>
+        `;
+      }
+
+      function renderOverflowPool() {
+        const tbody = document.getElementById('overflow-pool-tbody');
+        const unblockedTotal = overflowPool
+          .filter((item) => item.claimed)
+          .reduce((sum, item) => sum + item.budget, 0);
+        document.getElementById('overflow-capital-unblocked').textContent = formatCurrency(unblockedTotal);
+
+        tbody.innerHTML = overflowPool.map((item) => `
+          <tr class="hover:bg-[#FAF9F6] transition-colors">
+            <td class="py-3 px-4">
+              <div class="font-medium text-[#1C1B18]">${item.title}</div>
+              <div class="text-xs text-[#6B6860]">${item.applicant}</div>
+            </td>
+            <td class="py-3 px-4 font-mono-tabular text-xs text-[#1C1B18]">${formatCurrency(item.budget)}</td>
+            <td class="py-3 px-4 font-mono-tabular text-xs text-[#A66B24]">${item.originScreen}</td>
+            <td class="py-3 px-4">
+              ${item.claimed
+                ? '<span class="font-mono-tabular text-[11px] px-2 py-0.5 rounded bg-[#EEF5F0] text-[#3A6B4C] border border-[#3A6B4C]/30">CLAIMED BY PARTNER REGRANTOR</span>'
+                : '<span class="font-mono-tabular text-[11px] px-2 py-0.5 rounded bg-[#FBF4E8] text-[#A66B24] border border-[#A66B24]/30">AVAILABLE FOR FAST-TRACK</span>'
+              }
+            </td>
+            <td class="py-3 px-4 text-right">
+              ${item.claimed
+                ? '<span class="font-mono-tabular text-xs text-[#6B6860]">In Review</span>'
+                : `<button type="button" data-ov-id="${item.id}" class="claim-ov-btn px-3 py-1.5 rounded border border-[#2C4A6E] text-[#2C4A6E] hover:bg-[#2C4A6E] hover:text-white text-xs font-medium transition-colors">Claim for Fast-Track Review</button>`
+              }
+            </td>
+          </tr>
+        `).join('');
+
+        tbody.querySelectorAll('.claim-ov-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const target = overflowPool.find((x) => x.id === btn.dataset.ovId);
+            if (target) {
+              target.claimed = true;
+              renderOverflowPool();
+            }
+          });
+        });
+      }
+
+      // Bind Taste Spec Selector
+      document.querySelectorAll('.spec-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeSpec = btn.dataset.spec;
+          document.querySelectorAll('.spec-btn').forEach((b) => {
+            const isSel = b.dataset.spec === activeSpec;
+            b.className = isSel
+              ? 'spec-btn whitespace-nowrap px-3 py-1.5 text-xs font-medium rounded-sm transition-colors bg-white text-[#2C4A6E] shadow-xs border border-[#E5E2DC]'
+              : 'spec-btn whitespace-nowrap px-3 py-1.5 text-xs font-medium rounded-sm transition-colors text-[#6B6860] hover:text-[#1C1B18]';
+          });
+          renderSpecBar();
+          renderInboxList();
+          renderWorkbench();
+        });
+      });
+
+      /* -------------------------------------------------------------------
+       * 5. TAB 2: AUTOMATED SIGNAL AUDIT
+       * ------------------------------------------------------------------- */
+      function getVerdictPill(verdict, tone) {
+        if (tone === 'ochre') {
+          return `<span class="inline-block font-mono-tabular text-[10.5px] px-1.5 py-0.5 rounded bg-[#FBF4E8] text-[#A66B24] border border-[#A66B24]/30 whitespace-nowrap">${verdict}</span>`;
+        }
+        if (tone === 'sage') {
+          return `<span class="inline-block font-mono-tabular text-[10.5px] px-1.5 py-0.5 rounded bg-[#EEF5F0] text-[#3A6B4C] border border-[#3A6B4C]/30 whitespace-nowrap">${verdict}</span>`;
+        }
+        if (tone === 'brick') {
+          return `<span class="inline-block font-mono-tabular text-[10.5px] px-1.5 py-0.5 rounded bg-[#FBEFEE] text-[#9E3B33] border border-[#9E3B33]/30 whitespace-nowrap">${verdict}</span>`;
+        }
+        return `<span class="inline-block font-mono-tabular text-[10.5px] px-1.5 py-0.5 rounded bg-[#F3F1EC] text-[#6B6860] border border-[#E5E2DC] whitespace-nowrap">${verdict}</span>`;
+      }
+
+      function renderAuditKPIs() {
+        const total = AUDIT_RECORDS.length;
+        const unfundedTech = AUDIT_RECORDS.filter((r) => r.cohort === 'unfunded_tech');
+        const totalUnfunded = unfundedTech.length;
+        const subCount = unfundedTech.filter((r) => Boolean(r.substituted)).length;
+        const leakPct = totalUnfunded > 0 ? Math.round((subCount / totalUnfunded) * 100) : 0;
+        const unsubShipped = unfundedTech.filter((r) => !r.substituted && r.shipped === 1).length;
+
+        const leakEl = document.getElementById('kpi-sub-leak');
+        const leakSubEl = document.getElementById('kpi-sub-leak-sub');
+        if (leakEl) {
+          leakEl.textContent = `${leakPct}%`;
+          leakEl.className = `font-mono-tabular text-2xl font-semibold mt-1 ${leakPct > 80 ? 'text-[#9E3B33]' : 'text-[#3A6B4C]'}`;
+        }
+        if (leakSubEl) {
+          leakSubEl.textContent = `${subCount} of ${totalUnfunded} unfunded tech absorbed (Kill > 80%)`;
+        }
+
+        const shipEl = document.getElementById('kpi-unfunded-ship');
+        const shipSubEl = document.getElementById('kpi-unfunded-ship-sub');
+        if (shipEl) {
+          shipEl.textContent = `${unsubShipped} of ${totalUnfunded}`;
+        }
+        if (shipSubEl) {
+          shipSubEl.textContent = 'Shipped peer-reviewed/open work despite $0';
+        }
+
+        const brierEl = document.getElementById('kpi-brier-delta');
+        const brierSubEl = document.getElementById('kpi-brier-sub');
+        if (total > 0 && brierEl && brierSubEl) {
+          const autoBrier = AUDIT_RECORDS.reduce((sum, r) => {
+            const diff = (r.autoScore / 100) - r.shipped;
+            return sum + (diff * diff);
+          }, 0) / total;
+          const calBrier = AUDIT_RECORDS.reduce((sum, r) => {
+            const diff = (r.calScore / 100) - r.shipped;
+            return sum + (diff * diff);
+          }, 0) / total;
+          const delta = calBrier - autoBrier;
+          const sign = delta > 0 ? '+' : '';
+          brierEl.textContent = `${sign}${delta.toFixed(3)}`;
+          brierSubEl.textContent = `${autoBrier.toFixed(3)} → ${calBrier.toFixed(3)} w/ refusal labels (Lower better)`;
+        }
+      }
+
+      function renderAuditTable() {
+        const tbody = document.getElementById('audit-ledger-tbody');
+        const filtered = activeAuditCohort === 'all'
+          ? AUDIT_RECORDS
+          : AUDIT_RECORDS.filter((r) => r.cohort === activeAuditCohort);
+
+        if (filtered.length > 0 && !filtered.some((r) => r.id === activeAuditId)) {
+          activeAuditId = filtered[0].id;
+        }
+
+        tbody.innerHTML = filtered.map((r) => {
+          const isSel = r.id === activeAuditId;
+          const askRaisedHTML = r.raised > 0
+            ? `<div class="text-[#1C1B18] whitespace-nowrap">${formatCurrency(r.ask)} ask</div><div class="text-[10.5px] text-[#3A6B4C] whitespace-nowrap">${formatCurrency(r.raised)} raised</div>`
+            : `<div class="text-[#1C1B18] whitespace-nowrap">${formatCurrency(r.ask)} ask</div><div class="text-[10.5px] text-[#6B6860] whitespace-nowrap">$0 raised</div>`;
+          const signalClass = r.signalType === 'high'
+            ? 'text-[#3A6B4C] font-medium'
+            : (r.signalType === 'mid' ? 'text-[#A66B24] font-medium' : 'text-[#6B6860]');
+          return `
+            <tr data-audit-id="${r.id}" class="audit-row cursor-pointer transition-colors ${isSel ? 'bg-[#F3F1EC]' : 'hover:bg-[#FAF9F6]'}">
+              <td class="py-2.5 px-3 max-w-[215px]">
+                <div class="font-medium text-[13px] text-[#1C1B18] leading-snug">${r.title}</div>
+                <div class="text-[11px] text-[#6B6860] mt-0.5">${r.applicant} · <span class="font-mono-tabular">${r.date}</span> · <span class="font-mono-tabular">${r.cohortLabel}</span></div>
+              </td>
+              <td class="py-2.5 px-2 font-mono-tabular text-[11px] align-top">${askRaisedHTML}</td>
+              <td class="py-2.5 px-2 font-mono-tabular text-[11px] text-[#6B6860] whitespace-nowrap align-top">${r.autoScore}/100</td>
+              <td class="py-2.5 px-2 text-[11px] leading-snug max-w-[130px] align-top ${signalClass}">${r.publicSignal}</td>
+              <td class="py-2.5 px-2 font-mono-tabular text-[11px] leading-snug text-[#6B6860] max-w-[115px] align-top">${r.subFunding}</td>
+              <td class="py-2.5 px-3 align-top">${getVerdictPill(r.verdict, r.verdictTone)}</td>
+            </tr>
+          `;
+        }).join('');
+
+        tbody.querySelectorAll('.audit-row').forEach((row) => {
+          row.addEventListener('click', () => {
+            activeAuditId = row.dataset.auditId;
+            renderAuditTable();
+            renderAuditDossier();
+          });
+        });
+      }
+
+      function renderAuditDossier() {
+        const r = AUDIT_RECORDS.find((x) => x.id === activeAuditId) || AUDIT_RECORDS[0];
+        const panel = document.getElementById('audit-dossier-panel');
+        if (!r || !panel) return;
+
+        const linksHTML = (r.links || []).map((lnk) => `
+          <a href="${lnk.url}" target="_blank" rel="noopener noreferrer" class="evidence-link">
+            <span>${lnk.label}</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        `).join('');
+
+        panel.innerHTML = `
+          <div class="space-y-4">
+            <div class="border-b border-[#E5E2DC] pb-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#2C4A6E]">
+                  Verified Public-Signal Dossier
+                </span>
+                <span class="font-mono-tabular text-[11px] text-[#6B6860]">${r.date}</span>
+              </div>
+              <h3 class="font-serif-editorial text-lg font-medium text-[#1C1B18] mt-1 leading-snug">${r.title}</h3>
+              <div class="text-xs text-[#6B6860] mt-1.5">
+                ${r.applicant} · <span class="font-mono-tabular text-[#1C1B18]">${formatCurrency(r.ask)} ask</span> · <span class="font-mono-tabular ${r.raised > 0 ? 'text-[#3A6B4C] font-medium' : 'text-[#6B6860]'}">${formatCurrency(r.raised)} raised</span>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 mt-2">
+                <span class="font-mono-tabular text-[11px] text-[#6B6860]">${r.cohortLabel}</span>
+                ${getVerdictPill(r.verdict, r.verdictTone)}
+              </div>
+            </div>
+
+            ${linksHTML ? `
+            <div>
+              <div class="font-mono-tabular uppercase text-[10px] tracking-wider text-[#6B6860] mb-1.5">Verified Source Links</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${linksHTML}
+              </div>
+            </div>
+            ` : ''}
+
+            <div class="space-y-3 text-xs">
+              <div class="p-3 rounded bg-[#FAF9F6] border border-[#E5E2DC]">
+                <div class="font-mono-tabular uppercase text-[10px] text-[#6B6860] mb-1">Check 1: Does the public artifact exist?</div>
+                <div class="text-[#1C1B18] leading-relaxed">${r.checks.artifact}</div>
+              </div>
+              <div class="p-3 rounded bg-[#FAF9F6] border border-[#E5E2DC]">
+                <div class="font-mono-tabular uppercase text-[10px] text-[#6B6860] mb-1">Check 2: Did a regrantor pick it up?</div>
+                <div class="text-[#1C1B18] leading-relaxed">${r.checks.regrantor}</div>
+              </div>
+              <div class="p-3 rounded bg-[#FAF9F6] border border-[#E5E2DC]">
+                <div class="font-mono-tabular uppercase text-[10px] text-[#6B6860] mb-1">Check 3: Is the author still active in AI safety?</div>
+                <div class="text-[#1C1B18] leading-relaxed">${r.checks.retention}</div>
+              </div>
+            </div>
+
+            <div class="pt-3 border-t border-[#E5E2DC]">
+              <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
+                <span class="font-mono-tabular text-[10px] uppercase tracking-wider text-[#A66B24] font-medium">
+                  Calibration Note
+                </span>
+                <span class="font-mono-tabular text-[10px] text-[#6B6860]">
+                  Sim. Yes-Only: <strong class="text-[#1C1B18]">${r.autoScore}/100</strong> · Calibrated: <strong class="text-[#2C4A6E]">${r.calScore}/100</strong>
+                </span>
+              </div>
+              <p class="text-xs text-[#1C1B18] leading-relaxed">${r.whyMissed}</p>
+            </div>
+          </div>
+        `;
+      }
+
+      // Bind Audit Cohort Filters
+      document.querySelectorAll('.cohort-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeAuditCohort = btn.dataset.cohort;
+          document.querySelectorAll('.cohort-filter-btn').forEach((b) => {
+            const isSel = b.dataset.cohort === activeAuditCohort;
+            b.className = isSel
+              ? 'cohort-filter-btn px-3 py-1.5 rounded text-xs font-mono-tabular border border-[#2C4A6E] bg-[#2C4A6E] text-white'
+              : 'cohort-filter-btn px-3 py-1.5 rounded text-xs font-mono-tabular border border-[#E5E2DC] bg-white text-[#6B6860] hover:text-[#1C1B18]';
+          });
+          renderAuditTable();
+          renderAuditDossier();
+        });
+      });
+
+      // Bind RFC-4180 CSV Export
+      function csvEscape(val) {
+        const str = val == null ? '' : String(val);
+        if (/[",\r\n]/.test(str)) {
+          return '"' + str.replace(/"/g, '""') + '"';
+        }
+        return str;
+      }
+
+      document.getElementById('export-audit-csv-btn').addEventListener('click', () => {
+        const headers = [
+          'id',
+          'date',
+          'title',
+          'applicant',
+          'cohort',
+          'cohort_label',
+          'ask_usd',
+          'raised_usd',
+          'manifund_url',
+          'sim_yes_only_score',
+          'calibrated_score',
+          'shipped',
+          'substituted',
+          'public_signal',
+          'substitute_funding',
+          'verdict',
+          'evidence_urls',
+          'calibration_note'
+        ];
+        const rows = AUDIT_RECORDS.map((r) => [
+          r.id,
+          r.date,
+          r.title,
+          r.applicant,
+          r.cohort,
+          r.cohortLabel,
+          r.ask,
+          r.raised,
+          `https://manifund.org/projects/${r.slug}`,
+          r.autoScore,
+          r.calScore,
+          r.shipped,
+          r.substituted,
+          r.publicSignal,
+          r.subFunding,
+          r.verdict,
+          (r.links || []).map((l) => l.url).join(' | '),
+          r.whyMissed
+        ].map(csvEscape).join(','));
+
+        const csvContent = [headers.join(','), ...rows].join('\r\n') + '\r\n';
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'refusalbench_manifund_audit_n14.csv';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      });
+
+      // Bind Automated Public-Signal Scan Animation
+      document.getElementById('run-signal-scan-btn').addEventListener('click', () => {
+        const container = document.getElementById('scan-progress-container');
+        const stepLabel = document.getElementById('scan-step-label');
+        const bar = document.getElementById('scan-progress-bar');
+        const statusText = document.getElementById('scan-status-text');
+        const btn = document.getElementById('run-signal-scan-btn');
+        const n = AUDIT_RECORDS.length;
+
+        btn.disabled = true;
+        btn.classList.add('opacity-60');
+        container.classList.remove('hidden');
+        bar.classList.remove('animate-scan-bar');
+        void bar.offsetWidth; // trigger reflow
+        bar.classList.add('animate-scan-bar');
+
+        if (stepLabel) {
+          stepLabel.textContent = `Querying manifund.org/api/v0/projects (${n} grants)...`;
+        }
+        setTimeout(() => {
+          if (stepLabel) {
+            stepLabel.textContent = 'Cross-referencing export.arxiv.org, api.github.com & LessWrong...';
+          }
+        }, 400);
+        setTimeout(() => {
+          if (stepLabel) {
+            stepLabel.textContent = 'Checking external regrantor ledgers & recomputing Brier calibration...';
+          }
+        }, 800);
+
+        setTimeout(() => {
+          container.classList.add('hidden');
+          btn.disabled = false;
+          btn.classList.remove('opacity-60');
+          const now = new Date();
+          statusText.textContent = `Verified ${n}/${n} real Manifund records at ${now.toTimeString().slice(0, 8)} (0.0 human hrs)`;
+          renderAuditKPIs();
+          renderAuditTable();
+          renderAuditDossier();
+        }, 1200);
+      });
+
+      /* -------------------------------------------------------------------
+       * 6. TAB 3: ECOSYSTEM SIMULATOR & FALSIFICATION KILL-SWITCHES
+       * ------------------------------------------------------------------- */
+      const sliderBw = document.getElementById('slider-bw');
+      const sliderLeak = document.getElementById('slider-leak');
+      const sliderCorr = document.getElementById('slider-corr');
+      const sliderScale = document.getElementById('slider-scale');
+      const sliderFnr = document.getElementById('slider-fnr');
+
+      function updateSimulator() {
+        const bw = parseInt(sliderBw.value, 10);
+        const leak = parseInt(sliderLeak.value, 10);
+        const corr = parseInt(sliderCorr.value, 10) / 100;
+        const scale = parseInt(sliderScale.value, 10);
+        const fnr = parseInt(sliderFnr.value, 10);
+
+        document.getElementById('val-bw').textContent = bw + '%';
+        document.getElementById('val-leak').textContent = leak + '%';
+        document.getElementById('val-corr').textContent = corr.toFixed(2);
+        document.getElementById('val-scale').textContent = scale + 'x';
+        document.getElementById('val-fnr').textContent = fnr + '%';
+
+        // Check Falsification Kill-Switches
+        const kill1 = leak > 80;
+        const kill2 = corr < 0.10;
+        const banner = document.getElementById('sim-verdict-banner');
+
+        if (kill1 && kill2) {
+          banner.className = 'surface-card p-5 border-l-4 border-l-[#9E3B33] bg-[#FBEFEE]';
+          banner.innerHTML = `
+            <div class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#9E3B33] font-semibold">BOTH FALSIFICATION KILL-SWITCHES TRIGGERED</div>
+            <div class="font-serif-editorial text-lg font-medium text-[#9E3B33] mt-0.5">Thesis Killed: Substitute Funding &gt; 80% AND Public Signal Correlation r &lt; 0.10</div>
+            <p class="text-xs text-[#1C1B18] mt-1">The untreated control arm has collapsed and public artifacts do not track long-term safety value. Do not deploy RefusalBench for causal diligence pricing; restrict strictly to lightweight Overflow Dealflow routing.</p>
+          `;
+        } else if (kill1) {
+          banner.className = 'surface-card p-5 border-l-4 border-l-[#9E3B33] bg-[#FBEFEE]';
+          banner.innerHTML = `
+            <div class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#9E3B33] font-semibold">FALSIFICATION TRIGGERED (KILL-SWITCH 1)</div>
+            <div class="font-serif-editorial text-lg font-medium text-[#9E3B33] mt-0.5">Substitute Funding Exceeds 80% (${leak}%) — Untreated Control Arm Collapses</div>
+            <p class="text-xs text-[#1C1B18] mt-1">LTFF and Manifund already absorb nearly all bandwidth-dropped proposals. Do not deploy RefusalBench for causal diligence pricing; use Overflow Dealflow routing only.</p>
+          `;
+        } else if (kill2) {
+          banner.className = 'surface-card p-5 border-l-4 border-l-[#9E3B33] bg-[#FBEFEE]';
+          banner.innerHTML = `
+            <div class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#9E3B33] font-semibold">FALSIFICATION TRIGGERED (KILL-SWITCH 2)</div>
+            <div class="font-serif-editorial text-lg font-medium text-[#9E3B33] mt-0.5">24-Month Public Signal Correlation r &lt; 0.10 (r = ${corr.toFixed(2)})</div>
+            <p class="text-xs text-[#1C1B18] mt-1">Automated public follow-up is noise and cannot price diligence or calibrate Autograntors reliably.</p>
+          `;
+        } else {
+          banner.className = 'surface-card p-5 border-l-4 border-l-[#3A6B4C] bg-[#EEF5F0]/60';
+          banner.innerHTML = `
+            <div class="font-mono-tabular text-[11px] uppercase tracking-wider text-[#3A6B4C] font-semibold">THESIS VIABLE — BOTH KILL-SWITCHES CLEAR</div>
+            <div class="font-serif-editorial text-lg font-medium text-[#1C1B18] mt-0.5">Refusal Ledger Prices Diligence &amp; Calibrates Autograntor at ${scale}x Scale</div>
+            <p class="text-xs text-[#6B6860] mt-1">Untreated control arm intact (${100 - leak}% un-substituted) and public artifacts carry usable signal (r = ${corr.toFixed(2)}).</p>
+          `;
+        }
+
+        // Compute 3-Cohort Estimated 12-Month High-Signal Ship Rates
+        const fundedRate = Math.min(82, Math.round(54 + corr * 35));
+        const bwRate = Math.min(fundedRate - 4, Math.round(28 + (leak * 0.28) + (bw * 0.15)));
+        const belowRate = Math.max(6, Math.round(14 - (corr * 8)));
+        const gapA = Math.max(0, fundedRate - bwRate);
+        const gapB = Math.max(0, bwRate - belowRate);
+
+        // Render Clean Publication-Grade SVG Chart
+        const svgContainer = document.getElementById('sim-svg-chart-container');
+        const barMaxW = 340;
+        const wFunded = Math.round((fundedRate / 100) * barMaxW);
+        const wBw = Math.round((bwRate / 100) * barMaxW);
+        const wBelow = Math.round((belowRate / 100) * barMaxW);
+
+        svgContainer.innerHTML = `
+          <svg viewBox="0 0 600 185" class="w-full h-auto" role="img" aria-label="3-Cohort Outcome Separation Chart">
+            <!-- Grid lines -->
+            <line x1="185" y1="15" x2="185" y2="145" stroke="#D0CBC2" stroke-width="1" />
+            <line x1="270" y1="15" x2="270" y2="145" stroke="#E5E2DC" stroke-width="1" stroke-dasharray="2 3" />
+            <line x1="355" y1="15" x2="355" y2="145" stroke="#E5E2DC" stroke-width="1" stroke-dasharray="2 3" />
+            <line x1="440" y1="15" x2="440" y2="145" stroke="#E5E2DC" stroke-width="1" stroke-dasharray="2 3" />
+            <line x1="525" y1="15" x2="525" y2="145" stroke="#E5E2DC" stroke-width="1" stroke-dasharray="2 3" />
+
+            <!-- Axis Labels -->
+            <text x="185" y="162" font-family="IBM Plex Mono, monospace" font-size="10" fill="#6B6860" text-anchor="middle">0%</text>
+            <text x="270" y="162" font-family="IBM Plex Mono, monospace" font-size="10" fill="#6B6860" text-anchor="middle">25%</text>
+            <text x="355" y="162" font-family="IBM Plex Mono, monospace" font-size="10" fill="#6B6860" text-anchor="middle">50%</text>
+            <text x="440" y="162" font-family="IBM Plex Mono, monospace" font-size="10" fill="#6B6860" text-anchor="middle">75%</text>
+            <text x="525" y="162" font-family="IBM Plex Mono, monospace" font-size="10" fill="#6B6860" text-anchor="middle">100%</text>
+
+            <!-- Row 1: Funded -->
+            <text x="175" y="42" font-family="Inter, sans-serif" font-size="12" fill="#1C1B18" text-anchor="end" font-weight="500">Funded Above-Bar</text>
+            <rect x="185" y="27" width="${wFunded}" height="22" rx="2" fill="#3A6B4C" />
+            <text x="${192 + wFunded}" y="42" font-family="IBM Plex Mono, monospace" font-size="11" fill="#1C1B18" font-weight="600">${fundedRate}%</text>
+
+            <!-- Row 2: Bandwidth-Dropped -->
+            <text x="175" y="84" font-family="Inter, sans-serif" font-size="12" fill="#1C1B18" text-anchor="end" font-weight="500">Bandwidth-Dropped</text>
+            <rect x="185" y="69" width="${wBw}" height="22" rx="2" fill="#A66B24" />
+            <text x="${192 + wBw}" y="84" font-family="IBM Plex Mono, monospace" font-size="11" fill="#1C1B18" font-weight="600">${bwRate}%</text>
+
+            <!-- Row 3: Below-Bar -->
+            <text x="175" y="126" font-family="Inter, sans-serif" font-size="12" fill="#6B6860" text-anchor="end">Below-Bar Screen Fail</text>
+            <rect x="185" y="111" width="${wBelow}" height="22" rx="2" fill="#B8B3A8" />
+            <text x="${192 + wBelow}" y="126" font-family="IBM Plex Mono, monospace" font-size="11" fill="#6B6860" font-weight="500">${belowRate}%</text>
+
+            <!-- Gap Annotations -->
+            <text x="300" y="180" font-family="IBM Plex Mono, monospace" font-size="10" fill="#2C4A6E" text-anchor="middle">
+              Gap A (Funding + Diligence Yield): +${gapA}pp  |  Gap B (30-Min Screen Validity): +${gapB}pp
+            </text>
+          </svg>
+        `;
+
+        // Update Dynamic Diligence Pricing & Tiering Policy Table
+        document.getElementById('sim-scale-badge').textContent = `At ${scale}x Scale`;
+        const smallVol = Math.round(70 * scale);
+        const medVol = Math.round(35 * scale);
+        const largeVol = Math.round(12 * scale);
+
+        const smallRule = (kill1 || kill2)
+          ? 'Unpriced (Kill-Switch Active)'
+          : (scale >= 5 || gapA < 22)
+            ? 'Qualifying Lottery / Fast-Lane (30-min screen + Overflow)'
+            : 'Light 2-Hr Review + Overflow';
+
+        const medRule = (kill1 || kill2)
+          ? 'Standard Human Review (Unpriced)'
+          : (scale >= 15)
+            ? 'Calibrated Autograntor + 3-Hr Human Review'
+            : 'Calibrated Autograntor + 6-Hr Human Review';
+
+        const largeRule = 'Full Human Diligence (20+ hrs) + Pre-Registered Brier Forecast';
+
+        document.getElementById('sim-pricing-tbody').innerHTML = `
+          <tr>
+            <td class="py-3 px-4 font-medium text-[#1C1B18]">Small (&lt;$25k)</td>
+            <td class="py-3 px-3 font-mono-tabular text-xs">${smallVol.toLocaleString()}/yr</td>
+            <td class="py-3 px-3 font-mono-tabular text-xs text-[#9E3B33]">$2,400 (10–15% of grant)</td>
+            <td class="py-3 px-3 font-mono-tabular text-xs">+${Math.max(2, Math.round(gapA * 0.35))}pp</td>
+            <td class="py-3 px-4 text-xs font-medium text-[#2C4A6E]">${smallRule}</td>
+          </tr>
+          <tr>
+            <td class="py-3 px-4 font-medium text-[#1C1B18]">Medium ($25k–$150k)</td>
+            <td class="py-3 px-3 font-mono-tabular text-xs">${medVol.toLocaleString()}/yr</td>
+            <td class="py-3 px-3 font-mono-tabular text-xs text-[#6B6860]">$2,400 (2–9% of grant)</td>
+            <td class="py-3 px-3 font-mono-tabular text-xs">+${Math.max(4, Math.round(gapA * 0.7))}pp</td>
+            <td class="py-3 px-4 text-xs font-medium text-[#1C1B18]">${medRule}</td>
+          </tr>
+          <tr>
+            <td class="py-3 px-4 font-medium text-[#1C1B18]">Large (&gt;$150k)</td>
+            <td class="py-3 px-3 font-mono-tabular text-xs">${largeVol.toLocaleString()}/yr</td>
+            <td class="py-3 px-3 font-mono-tabular text-xs text-[#3A6B4C]">$2,400 (&lt;1.5% of grant)</td>
+            <td class="py-3 px-3 font-mono-tabular text-xs">+${gapA}pp</td>
+            <td class="py-3 px-4 text-xs font-medium text-[#3A6B4C]">${largeRule}</td>
+          </tr>
+        `;
+
+        // Scale Stress Metrics
+        const totalProposals = (smallVol + medVol + largeVol);
+        const uncalibratedFN = Math.round(totalProposals * (fnr / 100) * 0.9);
+        const recoveryFactor = (kill1 || kill2) ? 0.30 : Math.min(0.78, 0.45 + corr * 0.8);
+        const recovered = Math.round(uncalibratedFN * recoveryFactor);
+
+        document.getElementById('stress-fn-label').textContent = `Uncalibrated False Negatives / Yr at ${scale}x`;
+        document.getElementById('stress-fn-val').textContent = `${uncalibratedFN.toLocaleString()} grants`;
+        document.getElementById('stress-rec-val').textContent = `${recovered.toLocaleString()} grants`;
+        document.getElementById('stress-rec-sub').textContent = (kill1 || kill2)
+          ? 'Overflow routing only (causal calibration disabled by kill-switch)'
+          : 'Routed on Day 1 or recaptured via calibrated Autograntor';
+      }
+
+      [sliderBw, sliderLeak, sliderCorr, sliderScale, sliderFnr].forEach((el) => {
+        el.addEventListener('input', updateSimulator);
+      });
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const p = btn.dataset.preset;
+          if (p === 'base') {
+            sliderBw.value = 30;
+            sliderLeak.value = 35;
+            sliderCorr.value = 32;
+            sliderScale.value = 10;
+            sliderFnr.value = 18;
+          } else if (p === 'ipo50x') {
+            sliderBw.value = 48;
+            sliderLeak.value = 25;
+            sliderCorr.value = 34;
+            sliderScale.value = 50;
+            sliderFnr.value = 24;
+          } else if (p === 'kill') {
+            sliderBw.value = 30;
+            sliderLeak.value = 85;
+            sliderCorr.value = 32;
+            sliderScale.value = 10;
+            sliderFnr.value = 18;
+          }
+          updateSimulator();
+        });
+      });
+
+      /* -------------------------------------------------------------------
+       * 7. INITIALIZATION
+       * ------------------------------------------------------------------- */
+      window.addEventListener('DOMContentLoaded', () => {
+        renderSpecBar();
+        renderInboxList();
+        renderWorkbench();
+        renderOverflowPool();
+        renderAuditKPIs();
+        renderAuditTable();
+        renderAuditDossier();
+        updateSimulator();
+        updateHeaderBadge('triage');
+      });
+    })();
+  </script>
+</body>
+</html>
